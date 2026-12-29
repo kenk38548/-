@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>喫茶店経営 30日</title>
+<meta name="claude:search" content="30日間で喫茶店を育てる経営シミュレーションゲーム。仕入れ、価格、宣伝を毎日決め、改装やスタッフ雇用で店を大きくする。黒板とレシート風の画面。カフェ経営ゲーム。">
+<style>
+:root{--bg:#e6eee8;--card:#fbfdfb;--ink:#173229;--sub:#56706a;--board:#1f4d3d;--chalk:#eef5ee;--acc:#e3a812;--bad:#b3362c;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c18;--card:#182a24;--ink:#e4efe8;--sub:#99b3aa;--board:#245845;--bad:#ff8a7d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c18;--card:#182a24;--ink:#e4efe8;--sub:#99b3aa;--board:#245845;--bad:#ff8a7d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Hiragino Maru Gothic ProN","Yu Gothic",sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:0 0 8px}
+p{margin:4px 0}.sub{color:var(--sub);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0;border-block:2px solid var(--ink);padding:8px 0;text-align:center}
+.stats b{display:block;font-size:19px}
+section{margin:14px 0}
+.board{background:var(--board);color:var(--chalk);border:6px solid #9a7044;border-radius:6px;padding:14px}
+label{display:block;margin:10px 0}label b{float:right;font-size:18px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select,button{font:inherit;border-radius:6px;padding:9px 12px}
+select{width:100%}
+button{border:1px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--acc)}
+.go{width:100%;background:var(--acc);border-color:var(--acc);color:#1b1503;font-weight:bold;font-size:17px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:8px 0}
+.row button{flex-shrink:0}
+.receipt{background:var(--card);padding:14px;border-bottom:4px dashed var(--sub)}
+.receipt .row{margin:2px 0}.neg{color:var(--bad)}
+.scene{background:var(--card);border-radius:14px 14px 0 0;border-bottom:8px solid #9a7044;padding:10px;text-align:center;font-size:26px;overflow-wrap:anywhere}
+.scene div:last-child{font-size:18px;min-height:30px}
+progress{width:100%;accent-color:var(--acc)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:bold}
+#shop .row{background:var(--card);padding:10px;border-radius:10px}
+.go{position:sticky;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);margin-top:12px}
+svg{width:100%;height:80px;background:var(--card);border-radius:8px}
+.stats{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3}
+#profit{font-size:18px;font-weight:bold}
+.receipt{border-radius:8px 8px 0 0}
+.step{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:4;background:var(--ink);color:var(--bg);padding:10px;border-radius:10px;text-align:center}
+#toast:empty{display:none}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1f4d3d">
+</head>
+<body>
+<main>
+<h1>喫茶店経営</h1>
+<p class="sub" id="goal"></p>
+<details><summary>遊び方</summary><p class="sub">天気を見て価格と仕込みを決め、開店します。售り切れや高すぎる価格は評判を下げます。利益は「投資」タブで店の強化に使えます。</p></details>
+<div class="stats" id="stats"></div>
+<div class="scene" id="scene" aria-hidden="true"></div>
+<progress id="bar" max="1" aria-label="目標達成度"></progress>
+<nav><button data-go="0" aria-pressed="true">☕ 営業</button><button data-go="1" aria-pressed="false">🔨 投資</button><button data-go="2" aria-pressed="false">🏆 記録</button></nav>
+<div id="result" aria-live="polite"></div>
+<div id="play">
+<div data-t="0"><div id="choice"></div>
+<section class="board">
+<h2 id="weather"></h2>
+<label>コーヒーの価格 <b id="pv"></b><input id="price" type="range" min="200" max="1000" step="10" value="450"></label>
+<div class="step"><button type="button" data-s="price:-10">− 10円</button><button type="button" data-s="price:10">＋ 10円</button></div>
+<label>仕込む杯数(原価<span id="unit"></span>円) <b id="qv"></b><input id="qty" type="range" min="0" max="160" step="5" value="35"></label>
+<div class="step"><button type="button" data-s="qty:-5">− 5杯</button><button type="button" data-s="qty:5">＋ 5杯</button></div>
+<label>コーヒー豆<select id="bean"><option value="0">お手頃(原価-40円・評判が下がる)</option><option value="1" selected>標準</option><option value="2">高級(原価+70円・高く売れる)</option></select></label>
+<label>宣伝<select id="ad"><option value="0">しない(0円)</option><option value="1">チラシ 3,000円(客2割増)</option><option value="2">SNS広告 8,000円(客45%増)</option></select></label>
+<p id="cost"></p>
+<p id="profit" aria-live="polite"></p>
+<button id="auto" type="button">予想に合わせて仕込む</button>
+</section>
+<button class="go" id="open">開店する</button>
+</div>
+<section data-t="1" hidden><h2>お店への投資</h2><div id="shop"></div></section>
+</div>
+<div data-t="2" hidden><section><h2>資金の推移</h2><div id="chart"></div></section>
+<section><h2>実績と引き継ぎ</h2><div id="meta"></div></section>
+<section><h2>新しく始める</h2><select id="mode"></select><p class="sub">経営方針(開業後は変更できません)</p><select id="pol" aria-label="経営方針"><option value="0">標準:クセなし</option><option value="1">高級店:80円高く売れるが、客2割減</option><option value="2">回転重視:原価-30円・提供+30杯、高値は嫌われる</option><option value="3">地域密着:常連が2倍速で増え、ライバルの影響なし。新規客は少なめ</option></select></section>
+<button id="reset">この設定で最初から</button></div>
+<p><a href="privacy.html" style="color:inherit">プライバシーポリシー</a></p>
+</main>
+<div id="toast" role="status"></div>
+<script>
+const W=[["☀️ 晴れ",1.1],["☁️ くもり",1],["🌧️ 雨",.65],["🔥 猛暑",.85],["🍂 秋晴れ",1.3]];
+const EV=[["",1],["近くでお祭り!人通りが増えた",1.6],["雑誌に紹介された",1.4],["向かいに新しいカフェが開店",.65],["道路工事で人通りが減った",.75]];
+const AD=[[0,1],[3000,1.2],[8000,1.45]];
+const $=i=>document.getElementById(i),yen=n=>Math.round(n).toLocaleString()+"円";
+const MODES=[{n:"ふつう(30日)",d:30,t:500000,k:1,r:0},{n:"激戦区(30日・客2割減、固定費+3,000円)",d:30,t:700000,k:.8,r:3000},{n:"長期経営(90日)",d:90,t:3000000,k:1,r:0}];
+const MENU=[["ケーキセット",40000,.3,200],["モーニング",80000,.25,350],["自家焙煎豆の販売",150000,.15,900]];
+const PERK=[["開業資金+3万円",2],["開業時の評判+10",3],["原価-20円",4]];
+const ACH={black:"初めての黒字",cup:"1日100杯販売",just:"神がかりの仕込み(完売・取り逃し3人以内)",run:"10日連続黒字",rep:"評判100",rich:"資金100万円",deco:"内装を極める",staff:"チーム結成(3人雇用)",menu:"全メニュー開発",c0:"ふつうを達成",c1:"激戦区を制覇",c2:"長期経営を達成"};
+let G={ach:[],perk:[],best:[0,0,0]};
+try{const g=JSON.parse(localStorage.getItem("cafe30meta"));if(g&&g.ach)G=g}catch(e){}
+const fresh=(m=0,pol=0)=>({m,pol,day:1,money:100000+(G.perk.includes(0)?30000:0),rep:40+(G.perk.includes(1)?10:0),staff:0,deco:0,menu:[],reg:0,run:0,w:1,n:1,q:null,hist:[],eq:[],spike:0,rival:0,log:null});
+const Q=[["常連さんが貸切パーティーを希望しています",["引き受ける(+15,000円・評判-3)",15000,-3,0],["断る(評判+2)",0,2,0]],["地元の高校から文化祭の協賛依頼が来ました",["協賛する(-10,000円・評判+8)",-10000,8,0],["見送る",0,0,0]],["コーヒーマシンの調子が悪いようです",["修理する(-12,000円)",-12000,0,0],["だましだまし使う(評判-7)",0,-7,0]],["テレビ局から取材の依頼です",["受ける(-5,000円・評判+5・常連+6)",-5000,5,6],["断る",0,0,0]],
+["店の天井から雨漏りしています",["修理する(-20,000円)",-20000,0,0],["バケツでしのぐ(評判-10)",0,-10,0]],
+["冷蔵庫の温度がおかしいようです",["すぐ点検する(-8,000円)",-8000,0,0],["様子を見る(半々の確率で評判-20)",0,-20,0,0,0,.5]],
+["コーヒー豆が値上がりしそうです",["先にまとめ買い(-25,000円)",-25000,0,0],["そのまま(5日間原価+40円)",0,0,0,5]],
+["近くのライバル店が値下げを始めました",["クーポンで対抗(-10,000円)",-10000,0,0],["静観する(5日間客2割減)",0,0,0,0,5]],
+["お客さんからクレームが入りました",["お詫びする(-3,000円・評判+2)",-3000,2,0],["聞き流す(半々の確率で評判-15)",0,-15,0,0,0,.5]],
+["中間審査を突破!ご褒美を1つ選んでください",["協力金(+30,000円)",30000,0,0],["地域で表彰(評判+12)",0,12,0],["常連の口コミ(常連+10)",0,0,10]],
+["中間審査に届きませんでした…",["立て直す(評判-8)",0,-8,0]]];
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-go]").forEach(x=>x.setAttribute("aria-pressed",x===b));document.querySelectorAll("[data-t]").forEach(x=>x.hidden=x.dataset.t!==b.dataset.go)});
+let S=fresh();
+try{const d=JSON.parse(localStorage.getItem("cafe30"));if(d&&d.day)S={...S,...d}}catch(e){}
+const save=()=>{try{localStorage.setItem("cafe30",JSON.stringify(S));localStorage.setItem("cafe30meta",JSON.stringify(G))}catch(e){}};
+const M=()=>MODES[S.m],unit=()=>(G.perk.includes(2)?130:150)+BEAN[$("bean").value][0]+(S.spike>0?40:0)+P().u;
+const BEAN=[[-40,-60,-2],[0,0,0],[70,100,1]];
+const POL=[{n:"標準",f:0,c:0,u:0,k:1,g:3,r:0},{n:"高級店",f:80,c:0,u:0,k:.8,g:2,r:0},{n:"回転重視",f:-70,c:30,u:-30,k:1,g:2,r:0},{n:"地域密着",f:0,c:0,u:0,k:.87,g:4,r:20}];
+const P=()=>POL[S.pol];
+const EQ=[["大型冷蔵庫",50000,"売れ残りの原価を半分回収"],["エスプレッソマシン",70000,"60円高くても受け入れられる"],["テラス席",60000,"晴れ・秋晴れの客+25%"],["雨の日サービス",30000,"雨の日の客+30%"],["店舗保険",25000,"設備トラブルの修理費が半額"],["予約アプリ",45000,"常連の上限+20人"]];
+const has=i=>S.eq.includes(i),regMax=()=>(has(5)?50:30)+P().r;
+const wm=()=>W[S.w][1]*(has(2)&&(S.w===0||S.w===4)?1.25:1)*(has(3)&&S.w===2?1.3:1)*(S.rival>0&&S.pol!==3?.8:1)*P().k*(S.day===M().d?2:1);
+const pay=o=>has(4)&&[2,4,5].includes(S.q)&&o[1]<0?o[1]/2:o[1];
+const got=(k,ok)=>{if(ok&&!G.ach.includes(k))G.ach.push(k)};
+const stars=()=>G.ach.length-G.perk.reduce((s,i)=>s+PERK[i][1],0);
+const check=()=>{got("rep",S.rep>=100);got("rich",S.money>=1000000);got("deco",S.deco>2);got("staff",S.staff>2);got("menu",S.menu.length>2)};
+const fair=()=>450+S.deco*60+BEAN[$("bean").value][1]+(has(1)?60:0)+P().f,cap=()=>40+S.staff*30+P().c,wage=()=>5000+S.staff*4000+M().r;
+const decoCost=()=>[30000,60000,100000][S.deco];
+const over=()=>S.day>M().d||S.money<0;
+function draw(){
+ $("stats").innerHTML=`<div>日目<b>${Math.min(S.day,M().d)}/${M().d}</b></div><div>資金<b class="${S.money<0?"neg":""}">${yen(S.money)}</b></div><div>評判<b>${S.rep}/100</b></div>`;
+ $("weather").textContent=`今日:${W[S.w][0]} / 明日の予報:${W[S.n][0]}`;
+ const p=+$("price").value,q=+$("qty").value,a=AD[$("ad").value][0],c=q*unit()+a;
+ $("unit").textContent=unit();
+ $("goal").textContent=`方針:${P().n}。目標:${M().d}日目までに資金${yen(M().t)}。${S.day<=M().d*2/3?`次の審査:${S.day<=M().d/3?M().d/3:M().d*2/3}日目の営業後に${yen(M().t*(S.day<=M().d/3?.3:.6))}。`:""}${S.day===M().d?"🎊本日は大感謝祭!客が2倍。":"最終日は客が2倍の大感謝祭。"}常連さん ${S.reg}人。${S.spike>0?`豆の値上がり中(あと${S.spike}日)。`:""}${S.rival>0?`ライバル値下げ中(あと${S.rival}日)。`:""}`;
+ $("pv").textContent=yen(p);$("qv").textContent=q+"杯";
+ $("cost").textContent=`支払い ${yen(c)}+固定費 ${yen(wage())} / 提供できるのは1日${cap()}杯まで`;
+ const guess=(40*M().k*wm()*AD[$("ad").value][1]*(.5+S.rep/100)+S.reg)*Math.max(0,Math.min(1.6,2-p/fair()));
+ $("cost").textContent+=` / 予想来店 ${Math.round(guess*.8)}〜${Math.round(guess*1.2)}人`;
+ const est=g=>{const s=Math.min(Math.round(g),q,cap());return s*p+S.menu.reduce((t,i)=>t+Math.round(s*MENU[i][2])*MENU[i][3],0)+(has(0)?(q-s)*unit()*.5:0)-c-wage()};
+ $("profit").textContent=`予想利益 ${yen(est(guess*.8))} 〜 ${yen(est(guess*1.2))}`;
+ $("auto").onclick=()=>{$("qty").value=Math.round(Math.min(guess,cap())/5)*5;draw()};
+ const Qn=S.q!=null&&Q[S.q];
+ $("choice").innerHTML=Qn?`<section class="receipt"><h2>📩 ${Qn[0]}</h2>${Qn.slice(1).map((o,i)=>`<div class="row"><button data-c="${i+1}" ${S.money+pay(o)<0?"disabled":""}>${o[0]}${pay(o)!==o[1]?"→保険で半額":""}</button></div>`).join("")}</section>`:"";
+ document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const o=Qn[b.dataset.c],hit=!o[6]||Math.random()<o[6];S.money+=pay(o);if(hit)S.rep=Math.max(0,Math.min(100,S.rep+o[2]));S.reg=Math.min(regMax(),S.reg+o[3]);S.spike=o[4]||S.spike;S.rival=o[5]||S.rival;S.q=null;check();save();draw()});
+ $("scene").innerHTML=`<div>${["🏚️","🏠","🏡","🏰"][S.deco]} ☕ ${"🧑‍🍳".repeat(S.staff+1)} ${S.menu.map(i=>["🍰","🥪","🫘"][i]).join("")}</div><div>${S.log?"🚶".repeat(Math.min(12,Math.ceil(S.log.sold/8))):"開店準備中"}</div>`;
+ $("bar").value=Math.max(0,Math.min(1,S.money/M().t));
+ const hs=[100000,...S.hist],top=Math.max(...hs,1);
+ $("chart").innerHTML=`<svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="資金の推移グラフ"><polyline fill="none" stroke="#e3a812" stroke-width="1.2" points="${hs.map((v,i)=>`${i*100/Math.max(1,hs.length-1)},${38-Math.max(0,v)/top*36}`).join(" ")}"/></svg><p class="sub">最高 ${yen(top)}</p>`;
+ $("open").disabled=c>S.money||!!Qn;
+ $("open").textContent=Qn?"先に依頼への返事を選んでください":c>S.money?"資金が足りません(仕込みか宣伝を減らす)":"開店する";
+ $("shop").innerHTML=`<div class="row"><span>内装を改装(Lv${S.deco}/3)<br><span class="sub">高めの価格が受け入れられ、評判+5</span></span><button id="bd" ${S.deco>2||S.money<decoCost()?"disabled":""}>${S.deco>2?"完了":yen(decoCost())}</button></div>
+ <div class="row"><span>スタッフを雇う(${S.staff}/3人)<br><span class="sub">提供+30杯、日給4,000円</span></span><button id="bs" ${S.staff>2||S.money<10000?"disabled":""}>${S.staff>2?"満員":yen(10000)}</button></div>`;
+ $("shop").innerHTML+=MENU.map((m,i)=>`<div class="row"><span>${m[0]}<br><span class="sub">客の${m[2]*100}%が追加で${m[3]}円の利益</span></span><button data-menu="${i}" ${S.menu.includes(i)||S.money<m[1]?"disabled":""}>${S.menu.includes(i)?"開発済み":yen(m[1])}</button></div>`).join("");
+ $("shop").innerHTML+=EQ.map((m,i)=>`<div class="row"><span>${m[0]}<br><span class="sub">${m[2]}</span></span><button data-eq="${i}" ${has(i)||S.money<m[1]?"disabled":""}>${has(i)?"導入済み":yen(m[1])}</button></div>`).join("");
+ document.querySelectorAll("[data-eq]").forEach(b=>b.onclick=()=>{const i=+b.dataset.eq;S.money-=EQ[i][1];S.eq.push(i);toast(`${EQ[i][0]}を導入しました`);save();draw()});
+ document.querySelectorAll("[data-menu]").forEach(b=>b.onclick=()=>{const i=+b.dataset.menu;S.money-=MENU[i][1];S.menu.push(i);toast(`${MENU[i][0]}を始めました`);check();save();draw()});
+ document.querySelectorAll("#shop button").forEach(b=>{const v=+b.textContent.replace(/[,円]/g,"");if(v>S.money)b.textContent=`あと${yen(v-S.money)}`});
+ const can=document.querySelectorAll("#shop button:not([disabled])").length;
+ document.querySelectorAll('[data-go="1"]').forEach(b=>b.textContent=`🔨 投資${can?` (${can})`:""}`);
+ $("meta").innerHTML=`<p>★ ${stars()}個(実績1つで1個)</p>`+PERK.map((p,i)=>`<div class="row"><span>${p[0]}<br><span class="sub">次の開業から有効</span></span><button data-perk="${i}" ${G.perk.includes(i)||stars()<p[1]?"disabled":""}>${G.perk.includes(i)?"習得済み":"★"+p[1]}</button></div>`).join("")+`<details><summary>実績 ${G.ach.length}/12・自己ベスト</summary>${Object.entries(ACH).map(([k,v])=>`<p class="${G.ach.includes(k)?"":"sub"}">${G.ach.includes(k)?"🏆":"🔒"} ${v}</p>`).join("")}${MODES.map((m,i)=>`<p>${m.n}:${yen(G.best[i])}</p>`).join("")}</details>`;
+ document.querySelectorAll("[data-perk]").forEach(b=>b.onclick=()=>{G.perk.push(+b.dataset.perk);save();draw()});
+ const sel=$("mode").value||S.m;
+ $("mode").innerHTML=MODES.map((m,i)=>{const lock=i&&!G.ach.includes("c"+(i-1));return `<option value="${i}" ${lock?"disabled":""}>${m.n}${lock?" 🔒前のモード達成で解放":""}</option>`}).join("");
+ $("mode").value=sel;
+ $("bd").onclick=()=>{S.money-=decoCost();S.deco++;S.rep=Math.min(100,S.rep+5);check();save();draw()};
+ $("bs").onclick=()=>{S.money-=10000;S.staff++;check();save();draw()};
+ $("play").hidden=over();
+ const L=S.log;
+ let h=L?`<section class="receipt"><h2>${L.day}日目のレシート</h2>${L.ev?`<p><b>${L.ev}</b></p>`:""}
+ <div class="row"><span>来店 ${L.want}人 → 販売 ${L.sold}杯</span><span>${yen(L.sales)}</span></div>
+ <div class="row"><span>仕込み・宣伝・固定費</span><span>-${yen(L.spent)}</span></div>
+ <div class="row"><b>利益</b><b class="${L.sales<L.spent?"neg":""}">${yen(L.sales-L.spent)}</b></div><p class="sub">評判 ${L.dr>0?"+":""}${L.dr||0}。${L.note}</p></section>`:"";
+ if(over()){const t=S.money<0?"閉店…資金が尽きました":S.money>=M().t?"目標達成!街の名店になりました 🎉":S.money>=M().t/2?"堅実な経営でした。目標まであと一歩":"なんとか完走。次は価格と仕込みを工夫しよう";
+ h+=`<section class="receipt"><h2>${t}</h2><p>最終資金 ${yen(S.money)}・ランク ${S.money>=M().t*1.6?"S":S.money>=M().t*1.3?"A":S.money>=M().t?"B":"C"}</p></section>`}
+ $("result").innerHTML=h;
+}
+$("open").onclick=()=>{
+ const p=+$("price").value,q=+$("qty").value,[a,am]=AD[$("ad").value];
+ const e=Math.random()<.2?EV[1+Math.floor(Math.random()*4)]:EV[0];
+ const pf=Math.max(0,Math.min(1.6,2-p/fair()));
+ const want=Math.round((40*M().k*wm()*e[1]*am*(.5+S.rep/100)*(.9+Math.random()*.2)+S.reg)*pf);
+ const sold=Math.min(want,q,cap()),spent=q*unit()+a+wage(),sales=sold*p+S.menu.reduce((s,i)=>s+Math.round(sold*MENU[i][2])*MENU[i][3],0)+(has(0)?Math.round((q-sold)*unit()*.5):0);
+ const r0=S.rep;let d=0,n=[];
+ if(want>sold){d-=3;n.push(`${want-sold}人が買えずに帰りました(${q>=cap()?"人手不足":"仕込み不足"})。`)}else if(sold){d+=3}
+ if(p>fair()*1.25){d-=3;n.push("「ちょっと高い」という声が。")}else if(p<=fair()&&sold){d+=1}
+ if(q>sold)n.push(`${q-sold}杯が売れ残りました。`);
+ S.rep=Math.max(0,Math.min(100,S.rep+d+BEAN[$("bean").value][2]));
+ S.money+=sales-spent;
+ S.ui={price:p,qty:q,ad:$("ad").value,bean:$("bean").value};
+ S.log={dr:S.rep-r0,day:S.day,ev:e[0],want,sold,sales,spent,note:n.join("")||"ぴったりの仕込みでした。"};
+ S.run=sales>spent?S.run+1:0;
+ S.reg=Math.max(0,Math.min(regMax(),S.reg+(S.rep>=70?P().g:S.rep<50?-2:0)));
+ got("black",sales>spent);got("cup",sold>=100);got("just",sold>0&&sold===q&&want-sold<=3);got("run",S.run>=10);check();
+ S.hist.push(S.money);
+ S.spike=Math.max(0,S.spike-1);S.rival=Math.max(0,S.rival-1);
+ if(Math.random()<.25)S.q=Math.floor(Math.random()*9);
+ const step=M().d/3;
+ if(S.day===step+1||S.day===step*2+1)S.q=S.money>=M().t*(S.day===step+1?.3:.6)?9:10;
+ S.day++;S.w=S.n;S.n=Math.floor(Math.random()*W.length);
+ if(over()){G.best[S.m]=Math.max(G.best[S.m],S.money);got("c"+S.m,S.money>=M().t)}
+ save();draw();scrollTo(0,0);
+};
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{const[i,v]=b.dataset.s.split(":");$(i).value=+$(i).value+ +v;draw()});
+let tm;const toast=t=>{$("toast").textContent=t;clearTimeout(tm);tm=setTimeout(()=>$("toast").textContent="",2500)};
+["price","qty","ad","bean"].forEach(i=>{$(i).oninput=draw;if(S.ui)$(i).value=S.ui[i]});
+let armed=false;
+$("reset").onclick=()=>{if(!armed&&!over()){armed=true;$("reset").textContent="もう一度押すとリセット";return}armed=false;$("reset").textContent="この設定で最初から";S=fresh(+$("mode").value,+$("pol").value);save();draw()};
+draw();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+ "name": "喫茶店経営 30日",
+ "short_name": "喫茶店経営",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "lang": "ja",
+ "background_color": "#e6eee8",
+ "theme_color": "#1f4d3d",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
